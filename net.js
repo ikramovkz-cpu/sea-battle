@@ -9,7 +9,7 @@ const te = new TextEncoder(), td = new TextDecoder();
 
 class Mqtt {
   constructor(url, topics, onMsg, onState) {
-    Object.assign(this, { url, topics, onMsg, onState, up: false, wait: 1500, dead: false });
+    Object.assign(this, { url, topics: [...topics], onMsg, onState, up: false, wait: 1500, dead: false });
     this.open();
   }
   open() {
@@ -26,6 +26,10 @@ class Mqtt {
     };
     ws.onmessage = e => { if (this.ws === ws) this.feed(new Uint8Array(e.data)); };
     ws.onclose = () => { clearTimeout(limit); if (this.ws === ws) this.retry(); };
+  }
+  sub(topics) {
+    const add = topics.filter(t => !this.topics.includes(t)); this.topics.push(...add);
+    if (this.up && add.length) this.send(0x82, [0, 1, ...add.flatMap(t => [...this.str(t), 0])]);
   }
   retry() {
     clearInterval(this.ping);

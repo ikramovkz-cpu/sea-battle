@@ -4,15 +4,15 @@ const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { 
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const dev = load('sb.dev') || rnd(8); save('sb.dev', dev);
 
-// Ссылка: #роль + комната(10) + общий ключ(20) + личный секрет(16). Часть после # на сервер сайта не уходит.
-const M = /^#([ab])([A-Za-z0-9]{10})([A-Za-z0-9]{20})([A-Za-z0-9]{16})$/.exec(location.hash);
+// Прежние ссылки на двоих, они продолжают работать: #роль + комната(10) + общий ключ(20) + личный секрет(16). Часть после # на сервер сайта не уходит.
+let M = /^#([ab])([A-Za-z0-9]{10})([A-Za-z0-9]{20})([A-Za-z0-9]{16})$/.exec(location.hash);
 const base = location.href.split('#')[0];
 addEventListener('hashchange', () => location.reload());
 
 const freshDoc = () => ({ v: 0, ts: 0, dev, name: '', g: 1, commit: null, shots: [], ans: [], fleet: null, reveal: null, quit: false, score: { a: 0, b: 0 }, scored: 0, say: null, vault: null, prev: null });
 let me, foe, K, S, st, R = null, joining = false, peerSeen = 0, lastPres = 0, links = [];
-const view = { n: 0, own: null, foe: null, g: 0 };
 const blank = () => ({ m: Array(100).fill(0), sunk: [], rest: [] });
+const view = { n: 0, own: blank(), foe: blank(), g: 0 };
 
 // ---------- связь ----------
 const topic = (r, kind) => `seabattle/${M[2]}/${r}/${kind}`;
@@ -229,7 +229,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const raw = now - lastT, dt = Math.min(.05, raw / 1000); lastT = now;
   Sea.draw(now, raw); const c = fx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-  if (!M) return poster(c, now);
+  if (!st) return poster(c, now);
   if (joining) return;
   layout(); if (!tgt.o) return;
   const k = snap || calm ? 1 : 1 - Math.pow(.0009, dt); snap = false;
@@ -261,7 +261,7 @@ let aim = null, drag = null;
 const cellAt = (B, x, y) => { const k = B.s / 10, i = Math.floor((x - B.x) / k), j = Math.floor((y - B.y) / k); return i < 0 || j < 0 || i > 9 || j > 9 ? -1 : j * 10 + i; };
 function bindPointer(cv) {
   cv.addEventListener('pointerdown', e => {
-    Snd.wake(); if (!M || joining || e.button) return; const x = e.clientX, y = e.clientY;
+    Snd.wake(); if (!st || joining || e.button) return; const x = e.clientX, y = e.clientY;
     if (placing()) {
       const k = BO.s / 10, c = cellAt(BO, x, y); let i = st.priv.ships.findIndex(s => cellsOf(s).includes(c));
       if (i < 0) return; const s = { ...st.priv.ships[i] };
@@ -271,7 +271,7 @@ function bindPointer(cv) {
     aim = { c, touch: e.pointerType !== 'mouse', down: true }; cv.setPointerCapture(e.pointerId);
   });
   cv.addEventListener('pointermove', e => {
-    if (!M || joining) return; const x = e.clientX, y = e.clientY;
+    if (!st || joining) return; const x = e.clientX, y = e.clientY;
     if (drag) {
       if (Math.hypot(x - drag.sx, y - drag.sy) > 7) drag.moved = true; if (!drag.moved) return;
       const k = BO.s / 10; drag.fx = (x - BO.x) / k - drag.gx; drag.fy = (y - BO.y) / k - drag.gy;
@@ -288,7 +288,7 @@ function bindPointer(cv) {
   });
   cv.addEventListener('pointercancel', () => { drag = null; aim = null; });
   cv.addEventListener('keydown', e => {
-    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -10, ArrowDown: 10 }[e.key]; if (!M || joining || placing()) return;
+    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -10, ArrowDown: 10 }[e.key]; if (!st || joining || placing()) return;
     if (d) { e.preventDefault(); const c = aim?.c ?? 44, x = c % 10; if (!(d === -1 && x === 0) && !(d === 1 && x === 9) && c + d >= 0 && c + d < 100) aim = { c: aim ? c + d : c }; }
     if ((e.key === 'Enter' || e.key === ' ') && aim) { e.preventDefault(); Snd.wake(); shoot(aim.c); }
   });
@@ -308,24 +308,25 @@ let noteT; function note(t) { const s = $('status').querySelector('small'); if (
 
 // ---------- экран ----------
 let wasMine = false;
-const foeName = () => st.peer?.name || 'Соперник';
+const foeName = () => st.peer?.name || (fam ? fam.roster[fam.open.id].name : 'Соперник');
+const sunk = side => view[side].sunk.reduce((n, s) => n + s.n, 0); // счёт партии: сколько клеток потоплено целыми кораблями
 function set(big, small = '', mine = false) {
   const el = $('status'); if (el.dataset.k === big + small) return; el.dataset.k = big + small; el.className = mine ? 'mine' : ''; el.replaceChildren();
   const b = document.createElement('b'), s = document.createElement('small'); b.textContent = big; s.textContent = small; el.append(b, s);
 }
 function paint() {
-  if (!M) return; const d = st.doc, pl = placing(), done = !!R?.winner && idle() && !holding();
+  if (!st) return; const d = st.doc, pl = placing(), done = !!R?.winner && idle() && !holding();
   if (done && (st.opp?.reveal || st.opp?.fleet)) view.foe.rest = (st.opp.reveal || st.opp.fleet).ships.filter(s => !view.foe.sunk.some(q => q.x === s.x && q.y === s.y));
-  $('nMe').textContent = d.name || 'Вы'; $('nFoe').textContent = st.peer ? foeName() : 'Соперник'; $('score').textContent = `${d.score[me]} : ${d.score[foe]}`;
+  $('nMe').textContent = d.name || 'Вы'; $('nFoe').textContent = foeName(); $('cur').hidden = !R; $('cur').textContent = `${sunk('foe')} : ${sunk('own')}`; $('wins').textContent = `Партии ${d.score[me]} : ${d.score[foe]}`;
   $('dotMe').classList.toggle('on', linked()); $('dotFoe').classList.toggle('on', online());
   $('dotMe').title = linked() ? 'Связь есть' : 'Нет связи'; $('dotFoe').title = online() ? 'Соперник в игре' : 'Соперник не в игре';
   const show = (id, v) => { $(id).hidden = !v; };
-  show('nameBox', pl); show('bRandom', pl); show('bReady', pl); show('bSay', !pl && !joining); show('bQuit', R && !R.winner); show('bResult', done); show('bSound', !pl); show('bLinks', true);
+  show('nameBox', pl && !fam); show('bRandom', pl); show('bReady', pl); show('bSay', !pl && !joining); show('bQuit', R && !R.winner); show('bResult', done); show('bSound', !pl); show('bLinks', true); if (fam) { const n = waiting(); $('bLinks').textContent = n ? `Игроки (${n})` : 'Игроки'; $('bLinks').classList.toggle('go', n > 0); }
   $('bSound').textContent = Snd.on ? 'Звук: да' : 'Звук: нет';
   const off = linked() ? '' : 'Нет связи, подключаемся…';
   if (joining) set('Подключаемся', off || 'Ищем вашу партию');
   else if (pl) set('Расставьте корабли', off || (st.peer?.g > d.g || st.peer?.g === d.g && st.peer.commit ? `${foeName()}: корабли уже расставлены, ждём вас` : 'Тяните, чтобы передвинуть. Нажмите, чтобы повернуть'));
-  else if (!R) set(st.peer ? `Ждём: ${foeName()}` : 'Ждём соперника', off || (online() ? 'Соперник расставляет корабли' : st.peer ? 'Соперник сейчас не в игре' : st.foeLink ? 'Отправьте ему ссылку: кнопка «Ссылки»' : 'Соперник ещё не открыл игру'));
+  else if (!R) set(st.peer ? `Ждём: ${foeName()}` : 'Ждём соперника', off || (online() ? 'Соперник расставляет корабли' : st.peer ? 'Соперник сейчас не в игре' : st.foeLink ? 'Отправьте ему ссылку: кнопка «Ссылки»' : fam ? 'Корабли соперника ещё не расставлены' : 'Соперник ещё не открыл игру'));
   else if (done) set(R.winner === me ? 'Победа' : 'Поражение', st.peer?.g > d.g ? `${foeName()} хочет ещё партию` : '');
   else if (hit && !anim && holding()) set(...(hit.by === me ? { m: ['Мимо'], h: ['Попал!', R.winner ? '' : 'Стреляйте ещё'], s: ['Убит!', R.winner ? '' : 'Корабль на дне. Стреляйте ещё'] } : { m: ['Мимо', `${foeName()} не попадает`], h: ['В вас попали'], s: ['Ваш корабль убит'] })[hit.r]);
   else if (idle()) {
@@ -342,7 +343,7 @@ async function result() {
   if (!R?.winner) return; const win = R.winner === me, n = r => R.events.filter(e => e.by === r), acc = r => { const l = n(r); return l.length ? Math.round(l.filter(e => e.r !== 'm').length / l.length * 100) + ' %' : '—'; };
   $('oTitle').textContent = win ? 'Победа' : 'Поражение';
   $('oText').textContent = R.quit ? (win ? `${foeName()} сдаётся.` : 'Вы сдались.') : win ? `Флот соперника на дне. ${foeName()} проигрывает.` : `${foeName()} топит последний корабль.`;
-  $('oNums').replaceChildren(...[st.doc.name || 'Вы', '', foeName(), n(me).length, 'выстрелы', n(foe).length, acc(me), 'точность', acc(foe), st.doc.score[me], 'победы', st.doc.score[foe]].map(t => { const s = document.createElement('span'); s.textContent = t; return s; }));
+  $('oNums').replaceChildren(...[st.doc.name || 'Вы', '', foeName(), n(me).length, 'выстрелы', n(foe).length, sunk('foe'), 'потоплено клеток', sunk('own'), acc(me), 'точность', acc(foe), st.doc.score[me], 'победы', st.doc.score[foe]].map(t => { const s = document.createElement('span'); s.textContent = t; return s; }));
   $('over').hidden = false; checkHonest();
 }
 async function checkHonest() {
@@ -361,7 +362,7 @@ function wire() {
   $('bReady').onclick = async () => {
     Snd.wake(); if (!placing() || $('bReady').disabled || !validFleet(st.priv.ships)) return; $('bReady').disabled = true;
     try {
-      drag = null; const name = $('name').value.trim() || (me === 'a' ? 'Игрок 1' : 'Игрок 2'); save('sb.name', $('name').value.trim());
+      drag = null; const name = fam ? fam.roster[fam.who].name : $('name').value.trim() || (me === 'a' ? 'Игрок 1' : 'Игрок 2'); if (!fam) save('sb.name', $('name').value.trim());
       st.priv.ships = st.priv.ships.map(({ n, x, y, h }) => ({ n, h: h ? 1 : 0, x, y })); st.priv.salt = rnd(24);
       const commit = hex(await sha(JSON.stringify(st.priv.ships) + st.priv.salt)), vault = await pack(st.priv);
       if (st.doc.commit) return; Object.assign(st.doc, { name, commit, vault, fleet: { ships: st.priv.ships, salt: st.priv.salt } }); bump(); tick();
@@ -370,7 +371,7 @@ function wire() {
   $('bSound').onclick = () => { Snd.on = !Snd.on; localStorage.setItem('sb.sound', Snd.on ? '1' : '0'); Snd.wake(); paint(); if (Snd.on) Snd.tick(); };
   $('bSay').onclick = () => { $('talk').hidden = false; };
   $('phr').replaceChildren(...['Удачи!', 'Ну ходи уже', 'Сейчас потоплю', 'Повезло тебе', 'Я сейчас вернусь', 'Хорошая игра'].map(t => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { $('talk').hidden = true; st.doc.say = { id: Date.now(), t }; bump(); bubble('sayMe', t); }; return b; }));
-  $('bLinks').onclick = openLinks; $('linksOk').onclick = () => { $('links').hidden = true; };
+  $('bLinks').onclick = fam ? leaveGame : openLinks; $('linksOk').onclick = () => { $('links').hidden = true; };
   $('bQuit').onclick = () => { $('sure').hidden = false; }; $('quitNo').onclick = () => { $('sure').hidden = true; };
   $('quitYes').onclick = () => { $('sure').hidden = true; if (R && !R.winner) { anim = null; st.doc.quit = true; bump(); tick(); } };
   $('bResult').onclick = result; $('bLook').onclick = () => { $('over').hidden = true; };
@@ -379,8 +380,11 @@ function wire() {
     Object.assign(d, { prev: { g, commit, shots, ans, reveal, quit }, g: g + 1, commit: null, shots: [], ans: [], fleet: null, reveal: null, quit: false, vault });
     st.priv = { ships: randomFleet() }; st.opp = st.peer?.g === d.g ? st.peer : null; overShown = false; parts.length = 0; bump(); tick();
   };
-  for (const id of ['talk', 'sure', 'links']) $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).hidden = true; });
-  addEventListener('keydown', e => { if (e.key === 'Escape') ['talk', 'sure', 'links', 'over'].forEach(i => { $(i).hidden = true; }); });
+}
+function wireSheets() {
+  for (const id of ['talk', 'sure', 'links', 'invite']) $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).hidden = true; });
+  addEventListener('keydown', e => { if (e.key === 'Escape') ['talk', 'sure', 'links', 'invite', 'over'].forEach(i => { $(i).hidden = true; }); });
+  $('inviteOk').onclick = () => { $('invite').hidden = true; };
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { const i = $(b.dataset.copy); try { await navigator.clipboard.writeText(i.value); } catch { i.select(); document.execCommand('copy'); } const t = b.textContent; b.textContent = 'Скопировано'; setTimeout(() => { b.textContent = t; }, 1600); });
   $('shareFoe').hidden = !navigator.share;
   $('shareFoe').onclick = () => navigator.share({ title: 'Морской бой', text: 'Сыграем в морской бой? Твоя ссылка:', url: $('uFoe').value }).catch(() => {});
@@ -392,25 +396,31 @@ function openLinks() {
 
 // ---------- запуск ----------
 async function start() {
-  Sea.init($('sea')); resize(); addEventListener('resize', resize); bindPointer($('fx'));
-  if (!M) {
-    const lastRoom = load('sb.last'), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-    if (lastRoom && standalone && !location.hash) { location.replace(base + lastRoom); return location.reload(); }
-    $('home').hidden = false; $('bBack').hidden = !lastRoom; $('bNew').classList.toggle('go', !lastRoom); $('bBack').onclick = () => { location.hash = lastRoom; };
-    $('bNew').onclick = () => { const room = rnd(10), key = rnd(20), mine = '#a' + room + key + rnd(16); save('sb.' + room + 'a', { doc: freshDoc(), priv: { ships: randomFleet() }, peer: null, opp: null, foeLink: '#b' + room + key + rnd(16), hello: true }); location.hash = mine; };
-    requestAnimationFrame(frame); return;
-  }
+  Sea.init($('sea')); resize(); addEventListener('resize', resize); bindPointer($('fx')); wireSheets(); requestAnimationFrame(frame);
+  if (F) return lobby();
+  if (M) return play();
+  const lastRoom = load('sb.last'), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (lastRoom && standalone && !location.hash) { location.hash = lastRoom; return; }
+  $('home').hidden = false; $('bBack').hidden = !lastRoom; $('bNew').classList.toggle('go', !lastRoom);
+  $('bBack').onclick = () => { location.hash = lastRoom; }; $('bNew').onclick = () => { location.hash = '#f' + rnd(30); };
+}
+async function play() {
   me = M[1]; foe = other(me); K = await makeKey(M[3]); S = await makeKey(M[4]);
-  st = load('sb.' + M[2] + me); joining = !st; st ||= { doc: freshDoc(), priv: { ships: randomFleet() }, peer: null, opp: null };
-  save('sb.last', location.hash); $('ui').hidden = false; wire();
-  if (st.hello) { delete st.hello; st.doc.vault = await pack({}); st.doc.v = 1; st.doc.ts = Date.now(); persist(); openLinks(); }
+  const saved = load('sb.' + M[2] + me); joining = !saved; st = saved || { doc: freshDoc(), priv: { ships: randomFleet() }, peer: null, opp: null };
+  save('sb.last', location.hash); $('ui').hidden = false; snap = true; wire();
   const topics = ['a', 'b'].flatMap(r => [topic(r, 'd'), topic(r, 'p')]);
   let settle = null;
-  links = BROKERS.map(u => new Mqtt(u, topics, onMsg, () => {
+  const state = () => {
     if (linked()) { presence(); if (st.doc.v) publish(); if (joining && !settle) settle = setTimeout(() => { if (joining) { joining = false; persist(); tick(); } }, 3500); } // ждём, не найдётся ли партия, начатая на другом устройстве
     paint();
-  }));
-  tick(); requestAnimationFrame(frame);
+  };
+  tick();
+  if (fam) { // соединения уже открыты списком игроков, и последние ходы он уже получил
+    const { raw } = fam.open; if (joining && fam.settled && !raw[me]) joining = false;
+    links.forEach(l => { l.onMsg = (t, x) => { famMsg(t, x); onMsg(t, x); }; l.onState = () => { famState(); state(); }; l.sub(topics); });
+    for (const r of [me, foe]) if (raw[r]) onMsg(topic(r, 'd'), raw[r]);
+    state();
+  } else links = BROKERS.map(u => new Mqtt(u, topics, onMsg, state));
   setInterval(() => { if (!document.hidden) presence(); paint(); }, 8000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) presence(0); else { snap = true; const dead = links.filter(l => !l.ws || l.ws.readyState !== 1); dead.forEach(l => l.kick()); if (Date.now() - lastPres > 30000) links.filter(l => !dead.includes(l)).forEach(l => l.kick()); presence(); } });
   addEventListener('pagehide', () => { presence(0); }); addEventListener('online', () => links.forEach(l => l.kick()));

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <title>Морской бой</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Морской бой на двоих: каждому своя ссылка, играть можно с телефона и с компьютера.">
+<meta name="description" content="Морской бой на двоих: одна ссылка на всех, играть можно с телефона и с компьютера.">
 <meta property="og:title" content="Морской бой">
-<meta property="og:description" content="Вас вызывают на бой. Откройте ссылку и расставьте корабли.">
+<meta property="og:description" content="Вас вызывают на бой. Откройте ссылку и выберите своё имя.">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0b4650">
@@ -37,7 +37,7 @@ header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12
 .pl{display:flex;align-items:center;gap:8px;font-weight:600}.pl:last-child{justify-content:flex-end}
 .pl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{flex:none;width:11px;height:11px;border-radius:50%;background:transparent;border:2px solid #fff}.dot.on{background:#7dffb0;border-color:#fff}
-#score{font:900 32px/1 var(--head);font-variant-numeric:tabular-nums}
+#score{text-align:center;font-variant-numeric:tabular-nums}#cur{display:block;font:900 40px/1 var(--head)}#wins{display:block;font-size:14px;line-height:1.3;font-weight:600;white-space:nowrap}
 #status{text-align:center;padding:2px 16px 4px;font:900 clamp(30px,5.4vw,46px)/1.05 var(--head);text-shadow:0 2px 6px rgba(0,30,38,.65);text-wrap:balance}
 #status small{display:block;font:400 15px/1.35 "Golos Text",system-ui,sans-serif;margin-top:2px;min-height:1.35em;text-shadow:0 1px 3px rgba(0,30,38,.9)}
 #status.mine b{background:var(--red);padding:0 .36em .04em;border-radius:5px;text-shadow:none;font-weight:900}
@@ -57,13 +57,26 @@ details{border-top:2px solid var(--ink);padding:12px 0}summary{cursor:pointer;fo
 #home h1{font:900 clamp(84px,min(20vw,24vh),200px)/.92 var(--head);margin:0 0 22px;text-shadow:0 5px 0 rgba(2,38,46,.55);text-transform:uppercase}
 #home p{max-width:470px;margin:0 0 18px;font-size:18px;text-shadow:0 1px 4px rgba(0,30,38,.9)}
 #home .row{max-width:520px}#home button{min-height:56px;font-size:18px}
+.full{position:fixed;inset:0;z-index:4;overflow:auto;padding:max(4vh,24px) max(7vw,20px) max(4vh,24px);background:rgba(2,38,46,.42)}
+.full>div{max-width:520px;min-height:100%;display:flex;flex-direction:column;justify-content:flex-end}
+.full h1{font:900 clamp(60px,min(17vw,17vh),120px)/.92 var(--head);margin:0 0 14px;text-transform:uppercase;text-shadow:0 4px 0 rgba(2,38,46,.55)}
+.full p{margin:0 0 14px;font-size:18px;text-shadow:0 1px 4px rgba(0,30,38,.9)}
+#whoList{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}#whoList button{min-height:56px;font-size:20px;flex:1 1 40%}
+#whoNew{display:flex;gap:8px}#whoNew input{flex:1;height:56px;border:0;border-radius:6px;padding:0 14px;background:var(--paper);color:var(--ink);font-size:18px;user-select:text;-webkit-user-select:text}#whoNew button{min-height:56px}
+#meRow{display:flex;align-items:center;justify-content:space-between;gap:12px}#meRow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}#list li{display:flex;gap:8px}
+.player{flex:1;display:flex;align-items:center;gap:14px;min-height:68px;padding:8px 16px;text-align:left}
+.nm{flex:1;display:grid;justify-items:start;gap:3px}.nm b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:19px;line-height:1.2}
+.nm small{font-weight:400;font-size:15px;line-height:1.3}.nm .hot{background:var(--red);border-radius:4px;padding:0 8px;font-weight:600}
+.sc{font:900 30px/1 var(--head);font-variant-numeric:tabular-nums;white-space:nowrap}
+#lobby .row button{padding:0 8px;font-size:15px}
 #nameBox{display:flex;align-items:center;justify-content:center;gap:10px;pointer-events:auto;padding:4px 16px;font-weight:600;text-shadow:0 1px 3px rgba(0,30,38,.8)}
 #nameBox input{width:min(220px,52vw);height:44px;border:0;border-radius:6px;padding:0 12px;background:var(--paper);color:var(--ink);font-size:16px;user-select:text;-webkit-user-select:text}
 #phr{display:flex;flex-wrap:wrap;gap:8px}#phr button{flex:1 1 44%}
 .nums{display:grid;grid-template-columns:1fr auto 1fr;gap:4px 14px;margin:0 0 14px;font-variant-numeric:tabular-nums}.nums span:nth-child(3n+1){text-align:right;font-weight:600}.nums span:nth-child(3n+2){text-align:center}.nums span:nth-child(3n){font-weight:600}
 @media(max-height:620px) and (min-width:700px){#status{font-size:28px}#status small{font-size:13px}header{padding-top:6px}#bar{padding-block:4px 6px}#bar button{min-height:40px}#home h1{font-size:110px}}
 @media(max-width:480px){#status small{min-height:2.7em}#bar{gap:6px;padding-inline:8px}#bar button{flex:1 1 auto;padding:0 10px;font-size:15px}#nameBox{font-size:15px}}
-@media(max-height:480px) and (min-width:560px){#ui{grid-template-columns:minmax(0,1fr) 172px;grid-template-rows:auto auto minmax(0,1fr)}#stage{grid-column:1;grid-row:1/4}header,#status,#ui>div:last-child{grid-column:2}header{grid-template-columns:1fr 1fr;padding:8px 12px 0 0;gap:0 8px;font-size:14px}#score{grid-column:1/3;grid-row:2;text-align:center;font-size:26px}#status{padding:4px 12px 4px 0;font-size:25px}#ui>div:last-child{align-self:end}#bar{padding:4px 12px 8px 0;gap:6px}#bar button{flex:1 1 74px;min-height:42px;padding:0 6px;font-size:14px}#bar #bRandom{flex-basis:100%}#nameBox{flex-direction:column;gap:3px;padding:0 12px 0 0}#nameBox input{width:100%}#home{padding-block:16px}#home h1{font-size:76px;margin-bottom:12px}#home p{font-size:16px;margin-bottom:12px}}
+@media(max-height:480px) and (min-width:560px){#ui{grid-template-columns:minmax(0,1fr) 172px;grid-template-rows:auto auto minmax(0,1fr)}#stage{grid-column:1;grid-row:1/4}header,#status,#ui>div:last-child{grid-column:2}header{grid-template-columns:1fr 1fr;padding:8px 12px 0 0;gap:0 8px;font-size:14px}#score{grid-column:1/3;grid-row:2}#cur{font-size:28px}#wins{font-size:12px}#status{padding:4px 12px 4px 0;font-size:25px}#ui>div:last-child{align-self:end}#bar{padding:4px 12px 8px 0;gap:6px}#bar button{flex:1 1 74px;min-height:42px;padding:0 6px;font-size:14px}#bar #bRandom{flex-basis:100%}#nameBox{flex-direction:column;gap:3px;padding:0 12px 0 0}#nameBox input{width:100%}#home{padding-block:16px}#home h1{font-size:76px;margin-bottom:12px}#home p{font-size:16px;margin-bottom:12px}}
 @media(prefers-reduced-motion:reduce){.say{transition:none}}
 </style>
 </head>
@@ -74,7 +87,7 @@ details{border-top:2px solid var(--ink);padding:12px 0}summary{cursor:pointer;fo
 <main id="ui" hidden>
   <header>
     <div class="pl"><i class="dot" id="dotMe"></i><span id="nMe"></span></div>
-    <div id="score">0 : 0</div>
+    <div id="score"><b id="cur" title="Потоплено клеток в этой партии"></b><small id="wins"></small></div>
     <div class="pl"><span id="nFoe"></span><i class="dot" id="dotFoe"></i></div>
   </header>
   <div id="status" role="status" aria-live="polite"></div>
@@ -96,9 +109,30 @@ details{border-top:2px solid var(--ink);padding:12px 0}summary{cursor:pointer;fo
 
 <section id="home" hidden>
   <h1>Морской<br>бой</h1>
-  <p>Игра на двоих. Одна ссылка вам, вторая сопернику: открывайте на телефоне или компьютере.</p>
-  <div class="row"><button id="bBack" class="go" hidden>Вернуться в игру</button><button id="bNew" class="go">Новая игра</button></div>
+  <p>Одна ссылка на всех: каждый открывает её на своём телефоне или компьютере, выбирает имя и соперника.</p>
+  <div class="row"><button id="bBack" class="go" hidden>Вернуться в игру</button><button id="bNew" class="go">Создать игру</button></div>
 </section>
+
+<section class="full" id="who" hidden><div>
+  <h1>Кто вы?</h1><p id="whoHint" role="status"></p>
+  <div id="whoList"></div>
+  <div id="whoNew"><input id="whoName" maxlength="18" placeholder="Имя" aria-label="Ваше имя" autocomplete="nickname" enterkeyhint="go"><button id="whoOk" class="go">Войти</button></div>
+</div></section>
+
+<section class="full" id="lobby" hidden><div>
+  <h1>Морской бой</h1>
+  <p id="meRow"><span>Вы — <b id="myName"></b></span><button id="bWho">Это не я</button></p>
+  <p id="lobbyHint" role="status"></p>
+  <ul id="list"></ul>
+  <div class="row"><button id="bInvite">Позвать игрока</button><button id="bEdit">Изменить список</button></div>
+</div></section>
+
+<section class="sheet" id="invite" hidden><div>
+  <h2>Одна ссылка для всех</h2><p>Откройте её на любом телефоне или компьютере и выберите своё имя. Кому отправите, тот попадёт в список.</p>
+  <div class="link"><input id="uAll" readonly aria-label="Ссылка на игру"><div class="row"><button class="go" id="shareAll">Отправить</button><button data-copy="uAll">Скопировать</button></div></div>
+  <details><summary>Сохранить как приложение</summary><p>Откройте ссылку на телефоне.</p><p><b>iPhone:</b> Safari → «Поделиться» → «На экран „Домой“».</p><p><b>Android:</b> Chrome → меню ⋮ → «Добавить на главный экран».</p></details>
+  <div class="row"><button id="inviteOk">Закрыть</button></div>
+</div></section>
 
 <section class="sheet" id="links" hidden><div>
   <h2>Две ссылки на игру</h2>
@@ -113,9 +147,10 @@ details{border-top:2px solid var(--ink);padding:12px 0}summary{cursor:pointer;fo
 <section class="sheet" id="sure" hidden><div><h2>Сдаться?</h2><p>Партия закончится, победа достанется сопернику.</p><div class="row"><button class="go" id="quitYes">Сдаться</button><button id="quitNo">Играть дальше</button></div></div></section>
 <section class="sheet low" id="over" hidden><div><h2 id="oTitle"></h2><p id="oText"></p><div class="nums" id="oNums"></div><p id="oHonest"></p><div class="row"><button class="go" id="bAgain">Ещё партию</button><button id="bLook">К полю</button></div></div></section>
 
-<script src="net.js?v=2"></script>
-<script src="rules.js?v=2"></script>
-<script src="scene.js?v=2"></script>
-<script src="game.js?v=2"></script>
+<script src="net.js?v=5"></script>
+<script src="rules.js?v=5"></script>
+<script src="scene.js?v=5"></script>
+<script src="lobby.js?v=5"></script>
+<script src="game.js?v=5"></script>
 </body>
 </html>
