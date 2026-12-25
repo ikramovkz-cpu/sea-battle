@@ -42,6 +42,13 @@ function answer(ships, before, cell) {
   const cs = cellsOf(s);
   return cs.every(c => c === cell || before.includes(c)) ? { r: 's', c: cs } : { r: 'h' };
 }
+// Расстановка соперника известна игре заранее, поэтому итог своего выстрела считаем сразу, не дожидаясь ответа его устройства.
+function fill(opp, shots) {
+  if (!opp.fleet) return opp;
+  const ans = [...opp.ans];
+  while (ans.length < shots.length) ans.push(answer(opp.fleet.ships, shots.slice(0, ans.length), shots[ans.length]));
+  return { ...opp, ans };
+}
 // Весь ход партии выводится из двух документов, поэтому у обоих игроков он всегда одинаков.
 function replay(A, B) {
   const doc = { a: A, b: B }, i = { a: 0, b: 0 }, hits = { a: 0, b: 0 }, tried = { a: new Set(), b: new Set() }, events = [];
@@ -73,11 +80,12 @@ function clean(d) {
   const cell = c => Number.isInteger(c) && c >= 0 && c < 100, int = x => Number.isInteger(x) && x >= 0 ? x : 0;
   if (!d || typeof d !== 'object') return null;
   const ans = a => a && (a.r === 'm' || a.r === 'h' ? { r: a.r } : a.r === 's' && Array.isArray(a.c) && a.c.length && a.c.length < 5 && a.c.every(cell) ? { r: 's', c: a.c } : null);
+  const fleet = f => f && validFleet(f.ships) ? { ships: f.ships.map(({ n, x, y, h }) => ({ n, h: h ? 1 : 0, x, y })), salt: String(f.salt) } : null;
   const game = o => ({
     g: int(o.g), commit: /^[0-9a-f]{64}$/.test(o.commit) ? o.commit : null, quit: !!o.quit,
     shots: (Array.isArray(o.shots) ? o.shots : []).filter(cell).slice(0, 100),
     ans: (Array.isArray(o.ans) ? o.ans : []).map(ans).filter(Boolean).slice(0, 100),
-    reveal: o.reveal && validFleet(o.reveal.ships) ? { ships: o.reveal.ships.map(({ n, x, y, h }) => ({ n, h: h ? 1 : 0, x, y })), salt: String(o.reveal.salt) } : null
+    fleet: fleet(o.fleet), reveal: fleet(o.reveal)
   });
   return { ...game(d), v: int(d.v), ts: int(d.ts), dev: String(d.dev), name: String(d.name || '').slice(0, 18), scored: int(d.scored),
     score: { a: int(d.score?.a), b: int(d.score?.b) }, say: d.say ? { id: int(d.say.id), t: String(d.say.t).slice(0, 40) } : null,

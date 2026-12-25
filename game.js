@@ -9,7 +9,7 @@ const M = /^#([ab])([A-Za-z0-9]{10})([A-Za-z0-9]{20})([A-Za-z0-9]{16})$/.exec(lo
 const base = location.href.split('#')[0];
 addEventListener('hashchange', () => location.reload());
 
-const freshDoc = () => ({ v: 0, ts: 0, dev, name: '', g: 1, commit: null, shots: [], ans: [], reveal: null, quit: false, score: { a: 0, b: 0 }, scored: 0, say: null, vault: null, prev: null });
+const freshDoc = () => ({ v: 0, ts: 0, dev, name: '', g: 1, commit: null, shots: [], ans: [], fleet: null, reveal: null, quit: false, score: { a: 0, b: 0 }, scored: 0, say: null, vault: null, prev: null });
 let me, foe, K, S, st, R = null, joining = false, peerSeen = 0, lastPres = 0, links = [];
 const view = { n: 0, own: null, foe: null, g: 0 };
 const blank = () => ({ m: Array(100).fill(0), sunk: [], rest: [] });
@@ -42,6 +42,7 @@ async function receive(t, text) {
     return;
   }
   if (st.peer && (d.v < st.peer.v || (d.v === st.peer.v && d.ts <= st.peer.ts))) return;
+  if (d.fleet && hex(await sha(JSON.stringify(d.fleet.ships) + d.fleet.salt)) !== d.commit) d.fleet = null;
   const old = st.peer; st.peer = d; st.peerRaw = text;
   if (d.g === st.doc.g) st.opp = d;
   else if (d.g > st.doc.g && d.prev?.g === st.doc.g) st.opp = { ...d, ...d.prev };
@@ -62,12 +63,11 @@ const linked = () => links.some(l => l.up);
 // ---------- ход партии ----------
 function tick() {
   R = null;
-  const d = st.doc, run = () => d.commit && st.opp?.g === d.g && st.opp.commit ? replay(me === 'a' ? d : st.opp, me === 'a' ? st.opp : d) : null;
-  R = run();
-  if (R && R.pending !== null && R.turn === foe) {
-    d.ans.push(answer(st.priv.ships, R.events.filter(e => e.by === foe).map(e => e.cell), R.pending));
-    bump(); R = run();
-  }
+  const d = st.doc, run = () => { if (!d.commit || st.opp?.g !== d.g || !st.opp.commit) return null; const o = fill(st.opp, d.shots); return replay(me === 'a' ? d : o, me === 'a' ? o : d); };
+  if (d.commit && !d.fleet && st.priv?.salt) { d.fleet = { ships: st.priv.ships, salt: st.priv.salt }; bump(); } // партия начата в прежней версии игры
+  R = run(); const had = d.ans.length;
+  while (R && R.pending !== null && R.turn === foe) { d.ans.push(answer(st.priv.ships, R.events.filter(e => e.by === foe).map(e => e.cell), R.pending)); R = run(); }
+  if (d.ans.length > had) bump();
   if (R?.winner) {
     let ch = false;
     if (!d.reveal) { d.reveal = { ships: st.priv.ships, salt: st.priv.salt }; ch = true; }
@@ -88,7 +88,7 @@ function apply(e) {
 }
 const placing = () => !joining && !st.doc.commit;
 const idle = () => !anim && (!R || view.n >= R.events.length);
-const canShoot = () => R && !R.winner && R.turn === me && R.pending === null && idle();
+const canShoot = () => R && !R.winner && R.turn === me && R.pending === null && idle() && (held === 'f' || !holding());
 const free = c => view.foe.m[c] === 0;
 function shoot(c) {
   if (!canShoot() || !free(c)) return;
@@ -96,13 +96,14 @@ function shoot(c) {
 }
 
 // ---------- выстрелы ----------
-let anim = null, overShown = false, hold = 0;
+let anim = null, overShown = false, hold = 0, held = 'f', hit = null; // hit — последний итог, held — поле, на котором его показываем
+const holding = () => performance.now() < hold;
 function launch(cell, by) {
   const to = by === me ? BF : BO, from = by === me ? BO : BF, k = from.s / 10;
   let p = { x: from.x + rand(2, 8) * k, y: from.y + rand(2, 8) * k };
   if (by === me) { const live = st.priv.ships.filter(s => !cellsOf(s).every(c => view.own.m[c] === 3)); const s = live[Math.floor(Math.random() * live.length)]; if (s) p = { x: from.x + (s.x + (s.h ? s.n / 2 : .5)) * k, y: from.y + (s.y + (s.h ? .5 : s.n / 2)) * k }; }
   const q = at(to, cell); FX.muzzle(p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), Math.max(.5, k / 40)); Snd.fire();
-  anim = { cell, by, p, t0: performance.now(), dur: calm ? 350 : 950, to };
+  anim = { cell, by, p, t0: performance.now(), dur: calm ? 250 : 650, to };
 }
 const at = (B, c) => ({ x: B.x + (c % 10 + .5) * B.s / 10, y: B.y + (Math.floor(c / 10) + .5) * B.s / 10 });
 function stepShots(now, c, dt) {
@@ -123,19 +124,19 @@ function stepShots(now, c, dt) {
   }
   const e = R?.events[view.n];
   if (!e) { reticle(c, a.to, a.cell, .5 + .5 * Math.sin(now / 160)); return; } // ответа ещё нет: соперник не в сети или связь медленная
-  anim = null; apply(e);
+  anim = null; apply(e); held = e.by === me ? 'f' : 'o'; hit = { ...e, t: now, B: a.to };
   const s = a.to.s / 10 / 40;
-  if (e.r === 'm') { FX.splash(q.x, q.y, Math.max(.65, s)); Snd.splash(); hold = now + 420; }
-  else if (e.r === 'h') { FX.boom(q.x, q.y, Math.max(.6, s)); Snd.hit(); hold = now + 620; }
-  else { e.c.forEach((c, i) => setTimeout(() => { const p = at(a.to, c); FX.boom(p.x, p.y, Math.max(.6, s), i === 0); }, i * 130)); Snd.sunk(); hold = now + 1250; }
+  if (e.r === 'm') { FX.splash(q.x, q.y, Math.max(.65, s)); Snd.splash(); hold = now + 1000; }
+  else if (e.r === 'h') { FX.boom(q.x, q.y, Math.max(.6, s)); Snd.hit(); hold = now + 1000; }
+  else { e.c.forEach((c, i) => setTimeout(() => { const p = at(a.to, c); FX.boom(p.x, p.y, Math.max(.6, s), i === 0); }, i * 130)); Snd.sunk(); hold = now + 1400; }
   if (e.by !== me && navigator.vibrate) navigator.vibrate(e.r === 'm' ? 15 : e.r === 'h' ? 60 : [60, 40, 120]);
-  setTimeout(paint, hold - now + 20);
+  paint(); setTimeout(paint, hold - now + 40);
 }
 
 // ---------- раскладка ----------
 const BO = { x: 0, y: 0, s: 10, a: 0 }, BF = { x: 0, y: 0, s: 10, a: 0 }, tgt = { o: null, f: null };
 let W = 0, H = 0, fx, dpr = 1, snap = true;
-function focus() { return anim ? (anim.by === me ? 'f' : 'o') : R && !R.winner && R.turn === foe ? 'o' : 'f'; }
+function focus() { return !anim && holding() ? held : anim ? (anim.by === me ? 'f' : 'o') : R && !R.winner && R.turn === foe ? 'o' : 'f'; }
 function layout() {
   const r = $('stage').getBoundingClientRect(), T = 24, P = r.width > r.height * 1.15 && H > 480 ? 50 : 24, g = 8;
   if (r.width < 10) return;
@@ -236,7 +237,18 @@ function frame(now) {
   if (FX.shake > .3) { c.translate(rand(-1, 1) * FX.shake, rand(-1, 1) * FX.shake); FX.shake *= Math.pow(.02, dt); }
   board(c, BO, 'own', now, dt); board(c, BF, 'foe', now, dt);
   if (aim && canShoot()) { c.globalAlpha = .16; c.fillStyle = '#ffc928'; const u = BF.s / 10; c.fillRect(BF.x + aim.c % 10 * u, BF.y, u, BF.s); c.fillRect(BF.x, BF.y + Math.floor(aim.c / 10) * u, BF.s, u); c.globalAlpha = 1; reticle(c, BF, aim.c, free(aim.c) ? 1 : .3); if (aim.touch) tag(c, aim.c); }
-  FX.step(c, dt); stepShots(now, c, dt);
+  FX.step(c, dt); stepShots(now, c, dt); stamp(c, now);
+}
+// Итог выстрела крупно прямо у клетки: его видно сразу, не читая строку сверху.
+function stamp(c, now) {
+  const t = hit && (now - hit.t) / 1000; if (!hit || t > 1.3 || anim) return;
+  const p = at(hit.B, hit.cell), fs = Math.max(30, Math.min(54, hit.B.s * .105)), text = { m: 'МИМО', h: 'ПОПАЛ', s: 'УБИТ' }[hit.r], miss = hit.r === 'm';
+  c.save(); c.font = `900 ${fs}px "Sofia Sans Extra Condensed","Arial Narrow",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const w = c.measureText(text).width + fs * .7, h = fs * 1.12, up = hit.B.s / 10 * .7 + h / 2, y = p.y - up - h / 2 < hit.B.y ? p.y + up : p.y - up;
+  const x = Math.min(hit.B.x + hit.B.s - w / 2, Math.max(hit.B.x + w / 2, p.x)), z = calm ? 1 : 1 + .45 * Math.pow(Math.max(0, 1 - t / .16), 2);
+  c.globalAlpha = Math.max(0, Math.min(1, (1.3 - t) / .25)); c.translate(x, y); c.scale(z, z);
+  c.fillStyle = miss ? '#f5f8f4' : '#dc3018'; c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, 7); c.fill();
+  c.fillStyle = miss ? '#08303a' : '#fff'; c.fillText(text, 0, fs * .05); c.restore();
 }
 // На телефоне палец закрывает клетку, поэтому её название показываем над ней.
 function tag(c, cell) {
@@ -302,8 +314,8 @@ function set(big, small = '', mine = false) {
   const b = document.createElement('b'), s = document.createElement('small'); b.textContent = big; s.textContent = small; el.append(b, s);
 }
 function paint() {
-  if (!M) return; const d = st.doc, pl = placing(), done = !!R?.winner && idle();
-  if (done && st.opp?.reveal) view.foe.rest = st.opp.reveal.ships.filter(s => !view.foe.sunk.some(q => q.x === s.x && q.y === s.y));
+  if (!M) return; const d = st.doc, pl = placing(), done = !!R?.winner && idle() && !holding();
+  if (done && (st.opp?.reveal || st.opp?.fleet)) view.foe.rest = (st.opp.reveal || st.opp.fleet).ships.filter(s => !view.foe.sunk.some(q => q.x === s.x && q.y === s.y));
   $('nMe').textContent = d.name || 'Вы'; $('nFoe').textContent = st.peer ? foeName() : 'Соперник'; $('score').textContent = `${d.score[me]} : ${d.score[foe]}`;
   $('dotMe').classList.toggle('on', linked()); $('dotFoe').classList.toggle('on', online());
   $('dotMe').title = linked() ? 'Связь есть' : 'Нет связи'; $('dotFoe').title = online() ? 'Соперник в игре' : 'Соперник не в игре';
@@ -315,6 +327,7 @@ function paint() {
   else if (pl) set('Расставьте корабли', off || (st.peer?.g > d.g || st.peer?.g === d.g && st.peer.commit ? `${foeName()}: корабли уже расставлены, ждём вас` : 'Тяните, чтобы передвинуть. Нажмите, чтобы повернуть'));
   else if (!R) set(st.peer ? `Ждём: ${foeName()}` : 'Ждём соперника', off || (online() ? 'Соперник расставляет корабли' : st.peer ? 'Соперник сейчас не в игре' : st.foeLink ? 'Отправьте ему ссылку: кнопка «Ссылки»' : 'Соперник ещё не открыл игру'));
   else if (done) set(R.winner === me ? 'Победа' : 'Поражение', st.peer?.g > d.g ? `${foeName()} хочет ещё партию` : '');
+  else if (hit && !anim && holding()) set(...(hit.by === me ? { m: ['Мимо'], h: ['Попал!', R.winner ? '' : 'Стреляйте ещё'], s: ['Убит!', R.winner ? '' : 'Корабль на дне. Стреляйте ещё'] } : { m: ['Мимо', `${foeName()} не попадает`], h: ['В вас попали'], s: ['Ваш корабль убит'] })[hit.r]);
   else if (idle()) {
     if (R.turn === me && R.pending === null) set('Ваш ход', off || (R.events.length ? last() : 'Вы стреляете первым. Выберите клетку на поле соперника'), true);
     else if (R.turn === me) set('Снаряд в пути', off || (online() ? '' : `${foeName()} не в игре. Результат придёт, когда вернётся`));
@@ -324,7 +337,7 @@ function paint() {
   if (mine && !wasMine) Snd.turn(); wasMine = mine;
   if (done && !overShown) { overShown = true; Snd.end(R.winner === me); setTimeout(result, 900); }
 }
-function last() { const e = R.events[R.events.length - 1]; return e ? `${e.by === me ? 'Вы' : foeName()}: ${cellName(e.cell)}, ${{ m: 'мимо', h: 'ранен', s: 'убит' }[e.r]}` : ''; }
+function last() { const e = R.events[R.events.length - 1]; return e ? `${e.by === me ? 'Вы' : foeName()}: ${cellName(e.cell)}, ${{ m: 'мимо', h: 'попадание', s: 'корабль убит' }[e.r]}` : ''; }
 async function result() {
   if (!R?.winner) return; const win = R.winner === me, n = r => R.events.filter(e => e.by === r), acc = r => { const l = n(r); return l.length ? Math.round(l.filter(e => e.r !== 'm').length / l.length * 100) + ' %' : '—'; };
   $('oTitle').textContent = win ? 'Победа' : 'Поражение';
@@ -334,8 +347,8 @@ async function result() {
 }
 async function checkHonest() {
   const el = $('oHonest'), g = st.doc.g;
-  if (!st.opp?.reveal) { el.textContent = 'Расстановка соперника ещё не пришла.'; setTimeout(() => { if (!$('over').hidden && st.doc.g === g) checkHonest(); }, 1500); return; }
-  el.textContent = await honest(st.opp, st.doc.shots) ? 'Расстановка соперника проверена: корабли во время боя не двигались.' : 'Внимание: расстановка соперника не сходится с его ответами.';
+  if (!st.opp?.reveal && !st.opp?.fleet) { el.textContent = 'Расстановка соперника ещё не пришла.'; setTimeout(() => { if (!$('over').hidden && st.doc.g === g) checkHonest(); }, 1500); return; }
+  el.textContent = await honest({ ...st.opp, reveal: st.opp.reveal || st.opp.fleet }, st.doc.shots) ? 'Расстановка соперника проверена: корабли во время боя не двигались.' : 'Внимание: расстановка соперника не сходится с его ответами.';
 }
 const sayT = {};
 function bubble(id, t) { const el = $(id); el.textContent = t; el.classList.add('on'); clearTimeout(sayT[id]); sayT[id] = setTimeout(() => el.classList.remove('on'), 3800); }
@@ -351,19 +364,19 @@ function wire() {
       drag = null; const name = $('name').value.trim() || (me === 'a' ? 'Игрок 1' : 'Игрок 2'); save('sb.name', $('name').value.trim());
       st.priv.ships = st.priv.ships.map(({ n, x, y, h }) => ({ n, h: h ? 1 : 0, x, y })); st.priv.salt = rnd(24);
       const commit = hex(await sha(JSON.stringify(st.priv.ships) + st.priv.salt)), vault = await pack(st.priv);
-      if (st.doc.commit) return; Object.assign(st.doc, { name, commit, vault }); bump(); tick();
+      if (st.doc.commit) return; Object.assign(st.doc, { name, commit, vault, fleet: { ships: st.priv.ships, salt: st.priv.salt } }); bump(); tick();
     } finally { $('bReady').disabled = false; }
   };
   $('bSound').onclick = () => { Snd.on = !Snd.on; localStorage.setItem('sb.sound', Snd.on ? '1' : '0'); Snd.wake(); paint(); if (Snd.on) Snd.tick(); };
   $('bSay').onclick = () => { $('talk').hidden = false; };
-  $('phr').replaceChildren(...['Удачи!', 'Мимо!', 'Хороший выстрел', 'Повезло', 'Почти попал', 'Ну ходи уже', 'Сейчас потоплю', 'Я сейчас вернусь'].map(t => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { $('talk').hidden = true; st.doc.say = { id: Date.now(), t }; bump(); bubble('sayMe', t); }; return b; }));
+  $('phr').replaceChildren(...['Удачи!', 'Ну ходи уже', 'Сейчас потоплю', 'Повезло тебе', 'Я сейчас вернусь', 'Хорошая игра'].map(t => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { $('talk').hidden = true; st.doc.say = { id: Date.now(), t }; bump(); bubble('sayMe', t); }; return b; }));
   $('bLinks').onclick = openLinks; $('linksOk').onclick = () => { $('links').hidden = true; };
   $('bQuit').onclick = () => { $('sure').hidden = false; }; $('quitNo').onclick = () => { $('sure').hidden = true; };
   $('quitYes').onclick = () => { $('sure').hidden = true; if (R && !R.winner) { anim = null; st.doc.quit = true; bump(); tick(); } };
   $('bResult').onclick = result; $('bLook').onclick = () => { $('over').hidden = true; };
   $('bAgain').onclick = async () => {
     if (!R?.winner) return; const vault = await pack({}); if (!R?.winner) return; $('over').hidden = true; Snd.wake(); const d = st.doc, { g, commit, shots, ans, reveal, quit } = d;
-    Object.assign(d, { prev: { g, commit, shots, ans, reveal, quit }, g: g + 1, commit: null, shots: [], ans: [], reveal: null, quit: false, vault });
+    Object.assign(d, { prev: { g, commit, shots, ans, reveal, quit }, g: g + 1, commit: null, shots: [], ans: [], fleet: null, reveal: null, quit: false, vault });
     st.priv = { ships: randomFleet() }; st.opp = st.peer?.g === d.g ? st.peer : null; overShown = false; parts.length = 0; bump(); tick();
   };
   for (const id of ['talk', 'sure', 'links']) $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).hidden = true; });
