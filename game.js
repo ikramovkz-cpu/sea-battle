@@ -309,7 +309,7 @@ let noteT; function note(t) { const s = $('status').querySelector('small'); if (
 // ---------- экран ----------
 let wasMine = false;
 const foeName = () => st.peer?.name || (fam ? fam.roster[fam.open.id].name : 'Соперник');
-const sunk = side => view[side].sunk.reduce((n, s) => n + s.n, 0); // счёт партии: сколько клеток потоплено целыми кораблями
+const hits = side => view[side].m.filter(m => m === 2 || m === 3).length; // счёт партии: все подбитые клетки, и у раненых, и у убитых
 function set(big, small = '', mine = false) {
   const el = $('status'); if (el.dataset.k === big + small) return; el.dataset.k = big + small; el.className = mine ? 'mine' : ''; el.replaceChildren();
   const b = document.createElement('b'), s = document.createElement('small'); b.textContent = big; s.textContent = small; el.append(b, s);
@@ -317,7 +317,7 @@ function set(big, small = '', mine = false) {
 function paint() {
   if (!st) return; const d = st.doc, pl = placing(), done = !!R?.winner && idle() && !holding();
   if (done && (st.opp?.reveal || st.opp?.fleet)) view.foe.rest = (st.opp.reveal || st.opp.fleet).ships.filter(s => !view.foe.sunk.some(q => q.x === s.x && q.y === s.y));
-  $('nMe').textContent = d.name || 'Вы'; $('nFoe').textContent = foeName(); $('cur').hidden = !R; $('cur').textContent = `${sunk('foe')} : ${sunk('own')}`; $('wins').textContent = `Партии ${d.score[me]} : ${d.score[foe]}`;
+  $('nMe').textContent = d.name || 'Вы'; $('nFoe').textContent = foeName(); $('cur').hidden = !R; $('cur').textContent = `${hits('foe')} : ${hits('own')}`; $('wins').textContent = `Партии ${d.score[me]} : ${d.score[foe]}`;
   $('dotMe').classList.toggle('on', linked()); $('dotFoe').classList.toggle('on', online());
   $('dotMe').title = linked() ? 'Связь есть' : 'Нет связи'; $('dotFoe').title = online() ? 'Соперник в игре' : 'Соперник не в игре';
   const show = (id, v) => { $(id).hidden = !v; };
@@ -343,7 +343,7 @@ async function result() {
   if (!R?.winner) return; const win = R.winner === me, n = r => R.events.filter(e => e.by === r), acc = r => { const l = n(r); return l.length ? Math.round(l.filter(e => e.r !== 'm').length / l.length * 100) + ' %' : '—'; };
   $('oTitle').textContent = win ? 'Победа' : 'Поражение';
   $('oText').textContent = R.quit ? (win ? `${foeName()} сдаётся.` : 'Вы сдались.') : win ? `Флот соперника на дне. ${foeName()} проигрывает.` : `${foeName()} топит последний корабль.`;
-  $('oNums').replaceChildren(...[st.doc.name || 'Вы', '', foeName(), n(me).length, 'выстрелы', n(foe).length, sunk('foe'), 'потоплено клеток', sunk('own'), acc(me), 'точность', acc(foe), st.doc.score[me], 'победы', st.doc.score[foe]].map(t => { const s = document.createElement('span'); s.textContent = t; return s; }));
+  $('oNums').replaceChildren(...[st.doc.name || 'Вы', '', foeName(), n(me).length, 'выстрелы', n(foe).length, hits('foe'), 'подбито клеток', hits('own'), acc(me), 'точность', acc(foe), st.doc.score[me], 'победы', st.doc.score[foe]].map(t => { const s = document.createElement('span'); s.textContent = t; return s; }));
   $('over').hidden = false; checkHonest();
 }
 async function checkHonest() {
